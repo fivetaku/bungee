@@ -1,0 +1,21 @@
+[package]
+name = "bungee-cli"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "bungee — macOS native Rust CLI for realtime computer-use sessions"
+
+[[bin]]
+name = "bungee"
+path = "src/main.rs"
+
+[dependencies]
+bungee-capture = { path = "../bungee-capture" }
+bungee-input = { path = "../bungee-input" }
+bungee-protocol = { path = "../bungee-protocol" }
+bungee-rtc = { path = "../bungee-rtc" }
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }

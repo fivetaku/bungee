@@ -1,0 +1,103 @@
+#!/bin/sh
+# bungee launcher (macOS arm64 / x86_64)
+# Resolution order:
+# 1. $BUNGEE_BIN explicit override
+# 2. Local workspace release build (<plugin>/rust/target/release/bungee)
+# 3. Cached versioned binary (${BUNGEE_HOME:-~/.bungee}/bin/bungee-<ver>-<target>)
+# 4. Download from the GitHub release of this version (HTTPS only, SHA256 must match exactly),
+#    unless BUNGEE_NO_DOWNLOAD is set (then no network access at all).
+DIR=$(cd "$(dirname "$0")" && pwd)
+[ -n "$BUNGEE_BIN" ] && [ -x "$BUNGEE_BIN" ] && exec "$BUNGEE_BIN" "$@"
+
+LOCAL_REL="$DIR/../rust/target/release/bungee"
+[ -x "$LOCAL_REL" ] && exec "$LOCAL_REL" "$@"
+
+fail() { # fail <code> <next>
+  printf '{"ok":false,"error":"%s","next":"%s"}\n' "$1" "$2"
+  exit 3
+}
+
+VER=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$DIR/../.claude-plugin/plugin.json" 2>/dev/null | head -n 1)
+case "$VER" in
+  ''|*[!0-9A-Za-z.+-]*) fail invalid_version "Could not read a valid version from .claude-plugin/plugin.json." ;;
+esac
+
+case "$(uname -s)-$(uname -m)" in
+  Darwin-arm64) T=aarch64-apple-darwin ;;
+  Darwin-x86_64) T=x86_64-apple-darwin ;;
+  *) fail unsupported_os "bungee currently supports macOS (arm64 / x86_64) only." ;;
+esac
+
+BINDIR="${BUNGEE_HOME:-$HOME/.bungee}/bin"
+B="$BINDIR/bungee-$VER-$T"
+
+sha256_of() { # prints the lowercase hex digest of file $1, or nothing on failure
+  if command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" 2>/dev/null
+  elif command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" 2>/dev/null
+  else
+    return 1
+  fi | awk 'NR==1 {print tolower($1)}'
+}
+
+# Cache hit. Binaries we installed carry a .sha256 sidecar that must still match;
+# caches without a sidecar (built or installed by hand earlier) are used as they are.
+if [ -x "$B" ]; then
+  if [ -f "$B.sha256" ]; then
+    WANT=$(awk 'NR==1 {print tolower($1)}' "$B.sha256")
+    GOT=$(sha256_of "$B")
+    if [ -n "$WANT" ] && [ "$WANT" = "$GOT" ]; then
+      exec "$B" "$@"
+    fi
+    rm -f "$B" "$B.sha256"
+  else
+    exec "$B" "$@"
+  fi
+fi
+
+if [ -n "$BUNGEE_NO_DOWNLOAD" ]; then
+  fail binary_not_built "No cached binary and BUNGEE_NO_DOWNLOAD is set. Unset it to download, or build locally with: cargo build --manifest-path rust/Cargo.toml --release"
+fi
+
+NAME="bungee-$T"
+REL="https://github.com/fivetaku/bungee/releases/download/v$VER"
+mkdir -p "$BINDIR" 2>/dev/null || fail install_failed "Cannot create $BINDIR."
+TMP=$(mktemp -d "$BINDIR/.dl.XXXXXX" 2>/dev/null) || fail install_failed "Cannot create a temporary directory in $BINDIR."
+trap 'rm -rf "$TMP"' EXIT INT TERM HUP
+
+# -q first: ignore any .curlrc. No -u/-n/-H/cookies: nothing credential-like is ever sent.
+# stdin is detached so the program's own stdin is left untouched.
+fetch() { # fetch <url> <outfile>
+  curl -q --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL \
+    --connect-timeout 10 --max-time 300 -o "$2" "$1" </dev/null
+}
+
+fetch "$REL/$NAME" "$TMP/bin" && fetch "$REL/SHA256SUMS" "$TMP/sums" ||
+  fail download_failed "Could not download bungee $VER for $T. Check the network, or build locally with: cargo build --manifest-path rust/Cargo.toml --release"
+
+# sha256sum format: "<64 hex>  <name>" (or "<hash> *<name>"); exactly one entry for our file.
+MATCHES=$(tr -d '\r' < "$TMP/sums" | awk -v n="$NAME" '{f=$2; sub(/^\*/,"",f); if (f==n) print $1}')
+case "$MATCHES" in
+  ''|*'
+'*) fail checksum_missing "SHA256SUMS has no single entry for $NAME. The download was discarded." ;;
+esac
+case "$MATCHES" in
+  *[!0-9a-fA-F]*) fail checksum_invalid "SHA256SUMS entry for $NAME is malformed. The download was discarded." ;;
+esac
+[ "${#MATCHES}" -eq 64 ] || fail checksum_invalid "SHA256SUMS entry for $NAME is malformed. The download was discarded."
+WANT=$(printf '%s' "$MATCHES" | tr 'A-F' 'a-f')
+GOT=$(sha256_of "$TMP/bin")
+[ -n "$GOT" ] || fail checksum_unavailable "No shasum/sha256sum available to verify the download."
+[ "$WANT" = "$GOT" ] || fail checksum_mismatch "The downloaded binary does not match SHA256SUMS. It was discarded and not run."
+
+# Verified: publish atomically (same filesystem), sidecar first, so concurrent runs are safe.
+printf '%s  %s\n' "$GOT" "$NAME" > "$TMP/bin.sha256" &&
+  chmod 755 "$TMP/bin" &&
+  mv -f "$TMP/bin.sha256" "$B.sha256" &&
+  mv -f "$TMP/bin" "$B" ||
+  fail install_failed "Cannot install the verified binary into $BINDIR."
+
+trap - EXIT INT TERM HUP
+rm -rf "$TMP"
+exec "$B" "$@"

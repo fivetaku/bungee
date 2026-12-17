@@ -1,0 +1,19 @@
+[package]
+name = "bungee-input"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "In-process macOS CGEvent injector, reverse-release HeldState, cancellable executor, and physical takeover monitor"
+
+[dependencies]
+bungee-protocol = { path = "../bungee-protocol" }
+tokio = { version = "1", features = ["sync", "time"] }
+
+[dev-dependencies]
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+core-graphics = { version = "0.25", features = ["highsierra"] }

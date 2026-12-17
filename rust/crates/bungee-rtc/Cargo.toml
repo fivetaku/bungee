@@ -1,0 +1,21 @@
+[package]
+name = "bungee-rtc"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Auth resolution, hardened HTTP signaling, str0m Sans-IO WebRTC peer, and decoupled session runner for bungee"
+
+[dependencies]
+base64 = "0.22"
+bungee-capture = { path = "../bungee-capture" }
+bungee-input = { path = "../bungee-input" }
+bungee-protocol = { path = "../bungee-protocol" }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+str0m = { version = "0.26", default-features = false, features = ["rust-crypto"] }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "net", "process", "rt-multi-thread", "signal", "sync", "time", "io-util"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }

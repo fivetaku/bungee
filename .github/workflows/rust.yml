@@ -1,0 +1,137 @@
+name: rust
+on:
+  push:
+    paths:
+      - 'rust/**'
+      - 'bin/**'
+      - 'tests/**'
+      - '.claude-plugin/plugin.json'
+      - '.github/workflows/rust.yml'
+  pull_request:
+    paths:
+      - 'rust/**'
+      - 'bin/**'
+      - 'tests/**'
+      - '.claude-plugin/plugin.json'
+      - '.github/workflows/rust.yml'
+  release:
+    types: [published]
+  workflow_dispatch:
+
+# 기본 권한은 읽기 전용. 쓰기는 release 업로드 job 한 곳에만 준다.
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    # GitHub 호스팅 macOS 러너만 사용 (자체 호스팅 러너 금지).
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: version (plugin.json = Cargo, release면 tag까지)
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -eu
+          plugin=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' .claude-plugin/plugin.json | head -n 1)
+          cargo_v=$(awk '/^\[workspace\.package\]/{s=1;next} /^\[/{s=0} s && $1=="version"{gsub(/"/,"",$3); print $3; exit}' rust/Cargo.toml)
+          echo "plugin.json=$plugin Cargo=$cargo_v"
+          [ -n "$plugin" ] && [ "$plugin" = "$cargo_v" ] || { echo "version mismatch: plugin.json vs Cargo"; exit 1; }
+          if [ "$EVENT" = "release" ]; then
+            echo "tag=$TAG"
+            [ "$TAG" = "v$plugin" ] || { echo "tag $TAG != v$plugin"; exit 1; }
+          fi
+      - name: toolchain info
+        run: |
+          xcodebuild -version
+          xcrun --sdk macosx swiftc --version
+          sw_vers
+      - uses: dtolnay/rust-toolchain@stable
+      - name: launcher test (새 설치)
+        run: sh tests/launcher.sh
+      - name: swift tests (AppChecksTests, AppReceiptTests)
+        run: sh tests/swift.sh
+      - name: cargo test
+        working-directory: rust
+        run: cargo test --release --locked
+
+  build:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: rust
+        shell: bash
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: smoke (--help, 실계정·실화면 없음)
+        run: |
+          set -eu
+          bin=target/${{ matrix.target }}/release/bungee
+          lipo -archs "$bin"
+          export HOME="$RUNNER_TEMP/home" BUNGEE_HOME="$RUNNER_TEMP/bungee"
+          mkdir -p "$HOME" "$BUNGEE_HOME"
+          case "${{ matrix.target }}" in
+            x86_64-*) run="arch -x86_64" ;;
+            *) run="" ;;
+          esac
+          if [ -n "$run" ] && ! $run /usr/bin/true 2>/dev/null; then
+            echo "Rosetta unavailable: x86_64 --help skipped, architecture checked by lipo"
+            lipo -archs "$bin" | grep -qx x86_64
+          else
+            $run "$bin" --help
+          fi
+      - name: stage
+        run: |
+          set -eu
+          mkdir -p ../dist
+          cp target/${{ matrix.target }}/release/bungee ../dist/bungee-${{ matrix.target }}
+          chmod +x ../dist/bungee-${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bungee-${{ matrix.target }}
+          path: dist/bungee-${{ matrix.target }}
+          if-no-files-found: error
+
+  # release published일 때만, 모든 검증·빌드 통과 뒤에만 실행. 쓰기 권한은 여기만.
+  release:
+    if: github.event_name == 'release'
+    needs: [verify, build]
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: checksums and upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          cd dist
+          ls
+          [ -f bungee-aarch64-apple-darwin ] && [ -f bungee-x86_64-apple-darwin ] || { echo "missing binary"; exit 1; }
+          # sha256sum 형식: "<hash>  <file>" (macOS에는 sha256sum이 없어 shasum 사용)
+          shasum -a 256 bungee-aarch64-apple-darwin bungee-x86_64-apple-darwin > SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "$TAG" bungee-aarch64-apple-darwin bungee-x86_64-apple-darwin SHA256SUMS --clobber --repo "$REPO"

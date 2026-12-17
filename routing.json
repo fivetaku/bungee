@@ -1,0 +1,14 @@
+{
+  "routes": [
+    {
+      "skill": "bungee:bungee",
+      "when": "번지로 Mac의 공식 Skydive 앱에 작업을 맡기거나 접수 번호·진행 상태를 확인할 때",
+      "priority": 30,
+      "keywords": ["/bungee", "번지로", "번지에게", "번지 실행", "번지 점검", "번지 상태", "bungee app", "bungee run", "bungee doctor", "스카이다이브로", "스카이다이브에 맡", "스카이다이브한테", "스카이다이브 실행", "스카이다이브 상태", "ask skydive", "use bungee"],
+      "weak": ["bungee", "스카이다이브", "skydive"],
+      "context": ["화면", "클릭", "조작", "실행", "점검", "권한", "상태", "관찰", "부탁", "시켜", "맡겨", "delegate", "status"],
+      "exclude": ["번지점프", "번지 점프", "번지수", "bungee jumping", "번지로 이사"],
+      "weak_exclude": ["플러그인 개발", "릴리즈", "배포", "버그", "코드 리뷰"]
+    }
+  ]
+}

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.1 — 2026-12-27
+- First-run setup no longer loads Python files from your working folder. `setup.sh` starts Python with `-I -X utf8`, so a `json.py` there is ignored.
+
 ## 0.1.0 — 2026-12-17
 - `/bungee` delegates tasks to the running official Skydive app (`app status`, `app send`): checks the app is ready and the save path is local, submits the instruction once, and confirms the app accepted it as a new task.
 - Launcher downloads the release binary for your Mac and verifies its SHA256 before running.

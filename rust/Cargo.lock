@@ -241,7 +241,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
 name = "bungee-capture"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bungee-protocol",
  "core-foundation",
@@ -252,7 +252,7 @@ dependencies = [
 
 [[package]]
 name = "bungee-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bungee-capture",
  "bungee-input",
@@ -266,7 +266,7 @@ dependencies = [
 
 [[package]]
 name = "bungee-input"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bungee-protocol",
  "core-foundation",
@@ -277,7 +277,7 @@ dependencies = [
 
 [[package]]
 name = "bungee-protocol"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -288,7 +288,7 @@ dependencies = [
 
 [[package]]
 name = "bungee-rtc"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "bungee-capture",

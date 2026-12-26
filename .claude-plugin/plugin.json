@@ -1,6 +1,6 @@
 {
   "name": "bungee",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Delegate macOS tasks from Claude Code to the official OpenAI Skydive app. Send one guided request, track its task ID, and verify the result.",
   "author": { "name": "fivetaku", "url": "https://github.com/fivetaku" },
   "homepage": "https://github.com/fivetaku/bungee",
